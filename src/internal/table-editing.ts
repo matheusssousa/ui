@@ -120,7 +120,8 @@ export class TableEditingStore {
         const raw = column.key in row.draft ? row.draft[column.key] : editorValue(row.confirmed[column.key], editor);
         const value = convert(raw, editor, draft);
         if (editor.required && (value == null || value === '')) errors[column.key] = 'Campo obrigat\u00f3rio';
-        if (editor.type === 'select' && value != null && !editor.options.some(option => Object.is(option.value, value))) errors[column.key] = 'Selecao invalida';
+        if (editor.type === 'select' && value != null && !editor.options.some(option => Object.is(option.value, value))
+          && !(editor.creatable && typeof value === 'string' && value.trim())) errors[column.key] = 'Selecao invalida';
         if (editor.type === 'date' && typeof value === 'string' && ((editor.min && value < editor.min) || (editor.max && value > editor.max))) errors[column.key] = 'Data fora do intervalo permitido';
         const invalid = editor.validate?.(value, draft); if (invalid) errors[column.key] = invalid;
       } catch (reason) { errors[column.key] = message(reason); }

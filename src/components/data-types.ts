@@ -21,7 +21,7 @@ export type CellEditor<T = TableData> = CellEditorBase<T> & (
   | { type: 'input'; inputType?: 'text' | 'number' | 'email' | 'url' | 'tel' | 'password' | 'search' }
   | { type: 'date'; min?: string; max?: string }
   | { type: 'money'; currency?: string }
-  | { type: 'select'; options: SelectOption[]; searchable?: boolean; clearable?: boolean; display?: 'text' | 'badge' }
+  | { type: 'select'; options: SelectOption[]; searchable?: boolean; creatable?: boolean; clearable?: boolean; display?: 'text' | 'badge' }
 );
 export interface CellSaveEvent<T = TableData> {
   row: T;

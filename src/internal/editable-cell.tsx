@@ -82,7 +82,7 @@ export function EditableCell({ rowId, column, rowIndex, columnIndex, className }
     if (column.render) display = column.render(value, draftRow, rowIndex);
     else if (editor && editor.type === 'money') display = formatTableMoney(value, editor.currency);
     else if (editor && editor.type === 'date') display = formatTableDate(value);
-    else if (editor && editor.type === 'select') display = editor.options.find(option => option.value === value)?.label ?? editor.placeholder ?? '';
+    else if (editor && editor.type === 'select') display = editor.options.find(option => option.value === value)?.label ?? (editor.creatable && value != null ? String(value) : editor.placeholder ?? '');
   } catch { /* Incomplete data remains visible for correction. */ }
   const showEditor = canEdit && editor && (!spreadsheet || editing);
   const field = {
@@ -134,7 +134,7 @@ export function EditableCell({ rowId, column, rowIndex, columnIndex, className }
       onClick={event => { if (showEditor) event.stopPropagation(); }} onTouchStart={event => { if (showEditor || spreadsheet) event.stopPropagation(); }}>
       {showEditor && editor ? editor.type === 'select'
         ? <Select {...field} value={(raw ?? null) as string | number | null} options={editor.options} searchable={editor.searchable}
-            clearable={editor.clearable} display={editor.display}
+            clearable={editor.clearable} display={editor.display} creatable={editor.creatable}
             onValueChange={next => { if (!Array.isArray(next)) store.setDraftValue(rowId, column.key, next); }} />
         : editor.type === 'date'
           ? <Input {...editor.inputProps} {...field} placeholder="" id={nativeId} type="date" min={editor.min} max={editor.max} value={String(raw ?? '')}

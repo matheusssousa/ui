@@ -96,6 +96,8 @@ export interface SelectProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 
     isLoading?: boolean;
     /** Habilita busca entre opções. */
     searchable?: boolean;
+    /** Permite criar um valor textual pela busca, confirmado como uma opção. */
+    creatable?: boolean;
     /** Permite limpar a seleção. */
     clearable?: boolean;
     /** Permite selecionar vários valores. */
@@ -135,6 +137,7 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
         required = false,
         isLoading = false,
         searchable = false,
+        creatable = false,
         clearable = false,
         multiple = false,
         showSelectAll = true,
@@ -151,6 +154,7 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
         isInCard = false,
         ...props
     }, ref) => {
+        searchable = searchable || creatable;
         const tableStyle = useTableStyle();
         if (tableStyle) className = cn(className, tableFieldClass, tableFieldSizes[tableStyle.size], clearable ? 'pr-14!' : 'pr-8!');
         const renderOptionLabel = (option: SelectOption) => display === 'badge'
@@ -258,7 +262,7 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
         // selectHighlighted was removed because it's unused; keyboard selection calls handleOptionSelect directly.
 
         const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-            if (disabled || isLoading) return;
+            if (disabled || isLoading || event.nativeEvent.isComposing) return;
             if (event.target instanceof HTMLInputElement && !['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(event.key)) return;
 
             if (!isOpen && ['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key)) {
@@ -272,6 +276,7 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
 
             if (!isOpen && event.key.length === 1 && !event.metaKey && !event.ctrlKey) {
                 setIsOpen(true);
+                if (creatable) setSearchQuery(event.key);
                 handleTypeahead(event.key);
                 return;
             }
@@ -309,10 +314,15 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
 
         const filteredOptions = React.useMemo(() => {
             if (!searchable || !searchQuery) return options;
-            return options.filter(option =>
+            const matches = options.filter(option =>
                 option.label.toLowerCase().includes(searchQuery.toLowerCase())
             );
-        }, [options, searchQuery, searchable]);
+            const text = searchQuery.trim();
+            const exists = options.some(option => option.label.toLowerCase() === text.toLowerCase()
+                || String(option.value).toLowerCase() === text.toLowerCase());
+            if (creatable && text && !exists) matches.push({ value: text, label: `Criar "${text}"` });
+            return matches;
+        }, [options, searchQuery, searchable, creatable]);
 
         const enabledOptionValues = React.useMemo(
             () => options.filter(option => !option.disabled).map(option => option.value),
@@ -376,7 +386,7 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
             if (selectedValues.length === 0) {
                 return placeholder;
             }
-            return options.find(opt => opt.value === selectedValues[0])?.label ?? placeholder;
+            return options.find(opt => opt.value === selectedValues[0])?.label ?? (creatable ? String(selectedValues[0]) : placeholder);
         };
 
         const shouldFloatLabel = isFocused || selectedValues.length > 0 || searchQuery.length > 0 || (placeholder && isOpen);
@@ -792,7 +802,7 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
                                     type="text"
                                     placeholder="Buscar..."
                                     value={searchQuery}
-                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    onChange={(e) => { setSearchQuery(e.target.value); setHighlightedIndex(creatable ? 0 : -1); }}
                                     aria-label="Buscar opções"
                                     className={cn('w-full px-2 py-1 text-sm bg-transparent border-0 rounded-md outline-none placeholder:text-muted-foreground', tableStyle && ['ring-0 focus:bg-muted/60', tableFieldSizes[tableStyle.size]])}
                                 />

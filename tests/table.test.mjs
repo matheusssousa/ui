@@ -519,3 +519,45 @@ test('sidebar logo replaces the toggle and ordered slots preserve controlled sta
     assert.ok(ui.container.querySelector('[data-sidebar-part="toggle"]'));
   } finally { await ui.dispose(); }
 });
+
+test('creatable spreadsheet select saves new text and keeps it visible when editing ends', async () => {
+  const calls = [];
+  const ui = await mount({ variant: 'spreadsheet', columns: [
+    { key: 'tag', label: 'Tag', editor: { type: 'select', creatable: true, options: [{ value: 1, label: 'Existing' }] } },
+  ], data: [{ id: 1, tag: 1 }], onCellSave: async event => calls.push(event) });
+  try {
+    const cell = ui.container.querySelector('[role="gridcell"]');
+    await click(cell);
+    const input = cell.querySelector('input:not([type="hidden"])');
+    await focus(input); await change(input, '  New tag  ');
+    assert.match(cell.querySelector('[role="option"]').textContent, /Criar "New tag"/);
+    await key(input, 'Enter');
+    await focus(ui.outside);
+    assert.equal(calls.length, 1); assert.equal(calls[0].value, 'New tag');
+    assert.match(cell.textContent, /New tag/);
+    await click(cell);
+    const search = cell.querySelector('input:not([type="hidden"])');
+    await focus(search); await change(search, 'existing');
+    assert.equal(cell.querySelectorAll('[role="option"]').length, 1);
+    await key(search, 'Enter'); await focus(ui.outside);
+    assert.equal(calls[1].value, 1);
+    await click(cell);
+    const cancel = cell.querySelector('input:not([type="hidden"])');
+    await focus(cancel); await change(cancel, 'Cancelled'); await key(cancel, 'Escape');
+    await key(cell.querySelector('[role="combobox"]'), 'Escape'); await focus(ui.outside);
+    assert.equal(calls.length, 2); assert.match(cell.textContent, /Existing/);
+  } finally { await ui.dispose(); }
+});
+
+test('creatable select rejects blank creation and duplicate values, including disabled options', async () => {
+  const ui = await mount({ creatable: true, options: [{ value: 'locked', label: 'Locked option', disabled: true }] }, Select);
+  try {
+    await click(ui.container.querySelector('[role="combobox"]'));
+    const input = ui.container.querySelector('input:not([type="hidden"])');
+    await change(input, '   ');
+    assert.equal(ui.container.querySelectorAll('[role="option"]').length, 0);
+    await change(input, 'locked');
+    assert.equal(ui.container.querySelectorAll('[role="option"]').length, 1);
+    assert.equal(ui.container.querySelector('[role="option"]').getAttribute('aria-disabled'), 'true');
+  } finally { await ui.dispose(); }
+});

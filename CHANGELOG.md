@@ -4,6 +4,12 @@ Todas as mudanças relevantes de `@matheusssousa/ui` são documentadas neste arq
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto utiliza [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.5.4] - 2026-11-26
+
+### Adicionado
+
+- Componente `List` com itens declarativos ou customizados, variantes de superfície, espaçamentos, divisores e estado vazio.
+
 ## [0.5.3] - 2026-11-26
 
 ### Adicionado

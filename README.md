@@ -2410,6 +2410,50 @@ export { ListItem };
 </details>
 
 <details>
+<summary><code>components/list</code></summary>
+
+Fonte: [components/list](src/components/list.tsx).
+
+```ts
+import * as React from 'react';
+import { type VariantProps } from 'class-variance-authority';
+import { type ListItemProps } from './list-item.js';
+import type { UIColor } from './theme.js';
+export declare const listVariants: (props?: ({
+    variant?: "default" | "soft" | "outlined" | "separated" | null | undefined;
+    spacing?: "none" | "sm" | "md" | "lg" | null | undefined;
+} & import("class-variance-authority/types").ClassProp) | undefined) => string;
+/** Configuração declarativa de um item da lista. */
+export interface ListEntry extends Omit<ListItemProps, 'id'> {
+    /** Identificador estável usado como chave do item. */
+    id: React.Key;
+}
+/** Lista semântica que organiza `ListItem` com superfície, espaçamento e divisores. */
+export interface ListProps extends Omit<React.HTMLAttributes<HTMLUListElement>, 'children'>, VariantProps<typeof listVariants> {
+    /** Itens declarativos renderizados como `ListItem`. */
+    items?: ListEntry[];
+    /** Itens customizados; cada filho é envolvido por um elemento `li`. */
+    children?: React.ReactNode;
+    /** Conteúdo exibido quando não há itens nem filhos. */
+    emptyState?: React.ReactNode;
+    /** Exibe divisores entre os itens. */
+    divided?: boolean;
+    /** Variante padrão aplicada aos itens declarativos. */
+    itemVariant?: ListItemProps['variant'];
+    /** Tamanho padrão aplicado aos itens declarativos. */
+    itemSize?: ListItemProps['size'];
+    /** Cor padrão aplicada aos itens declarativos. */
+    itemColor?: UIColor;
+    /** Classes adicionais aplicadas a cada elemento `li`. */
+    itemClassName?: string;
+}
+declare const List: React.ForwardRefExoticComponent<ListProps & React.RefAttributes<HTMLUListElement>>;
+export { List };
+```
+
+</details>
+
+<details>
 <summary><code>components/modal</code></summary>
 
 Fonte: [components/modal](src/components/modal.tsx).
@@ -4622,6 +4666,7 @@ export * from './components/input.js';
 export * from './components/textarea.js';
 export * from './components/info.js';
 export * from './components/list-item.js';
+export * from './components/list.js';
 export * from './components/modal.js';
 export * from './components/gradient.js';
 export * from './components/accordion.js';

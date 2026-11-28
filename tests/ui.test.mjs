@@ -24,6 +24,31 @@ import { Toast } from '../dist/components/toast.js';
 import { Textarea } from '../dist/components/textarea.js';
 import { Switch } from '../dist/components/switch.js';
 import { ListItem } from '../dist/components/list-item.js';
+import { List } from '../dist/components/list.js';
+
+test('list renders declarative items, defaults, dividers and empty state', () => {
+  const markup = renderToStaticMarkup(React.createElement(List, {
+    variant: 'outlined',
+    divided: true,
+    itemVariant: 'ghost',
+    itemSize: 'sm',
+    itemColor: 'danger',
+    items: [
+      { id: 'expenses', title: 'Despesas', description: 'Pagamentos repetidos.' },
+      { id: 'income', title: 'Receitas' },
+    ],
+  }));
+
+  assert.match(markup, /^<ul/);
+  assert.equal((markup.match(/<li/g) ?? []).length, 2);
+  assert.match(markup, /divide-y/);
+  assert.match(markup, /text-destructive[^>]*>Despesas/);
+  assert.match(markup, /bg-transparent/);
+
+  const empty = renderToStaticMarkup(React.createElement(List, { emptyState: React.createElement('p', null, 'Nenhum item') }));
+  assert.match(empty, /<ul/);
+  assert.match(empty, /<li><p>Nenhum item<\/p><\/li>/);
+});
 
 test('list item renders its optional content and visual variants', () => {
   const markup = renderToStaticMarkup(React.createElement(ListItem, {
