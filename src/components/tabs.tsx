@@ -15,10 +15,10 @@ const tabsListVariants = cva('relative flex items-center', {
     variants: {
         variant: {
             underline: 'border-b border-border/60',
-            pills: 'gap-1 rounded-xl bg-muted/50 p-1',
-            segmented: 'gap-1 rounded-xl border border-border/70 bg-background p-1 shadow-sm',
+            pills: 'gap-2',
+            segmented: 'gap-1 rounded-xl border border-border/70 bg-muted/50 p-1',
             cards: 'gap-2',
-            sidebar: 'w-full gap-2 pb-3 lg:flex-col lg:overflow-visible lg:rounded-2xl',
+            sidebar: 'w-full gap-2 pb-3 lg:flex lg:flex-col lg:overflow-visible lg:rounded-2xl',
         },
         mobileBehavior: {
             scroll: 'w-full max-w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
@@ -43,7 +43,7 @@ const tabsTriggerVariants = cva(
         variants: {
             variant: {
                 underline: '-mb-px rounded-t-lg',
-                pills: 'rounded-lg',
+                pills: 'rounded-full',
                 segmented: 'rounded-lg',
                 cards: 'rounded-xl border border-border/70 bg-card shadow-sm',
                 sidebar: 'min-w-max justify-start rounded-xl text-left lg:min-w-0 lg:w-full lg:border-transparent lg:bg-transparent',
@@ -221,11 +221,11 @@ const TabsTrigger = React.forwardRef<HTMLButtonElement, TabsTriggerProps>(functi
     const tone = toneClasses[color];
     const indicatorClassName = cn({
         underline: 'absolute inset-x-2 -bottom-px h-0.5 rounded-full',
-        pills: 'absolute inset-0 z-0 rounded-lg shadow-sm',
+        pills: 'absolute inset-0 z-0 rounded-full shadow-sm',
         segmented: 'absolute inset-0 z-0 rounded-lg shadow-sm',
         cards: 'absolute inset-0 z-0 rounded-xl',
-        sidebar: 'absolute inset-0 z-0 rounded-xl ring-1 ring-inset',
-    }[variant], variant === 'underline' || variant === 'pills' || variant === 'segmented' ? tone.fill : tone.soft,
+        sidebar: 'absolute inset-0 z-0 rounded-xl border',
+    }[variant], variant === 'segmented' ? 'bg-background' : variant === 'underline' || variant === 'pills' ? tone.fill : tone.soft,
     variant === 'sidebar' && tone.outline);
 
     return (
@@ -267,7 +267,7 @@ const TabsTrigger = React.forwardRef<HTMLButtonElement, TabsTriggerProps>(functi
             }}
             className={cn(
                 tabsTriggerVariants({ variant, size, mobileBehavior, fullWidth }),
-                isActive && (variant === 'pills' || variant === 'segmented' ? tone.onSolid : tone.text),
+                isActive && (variant === 'pills' ? tone.onSolid : tone.text),
                 isActive && (variant === 'cards' || variant === 'sidebar') && tone.outline,
                 !isActive && cn('hover:text-foreground', tone.hoverSoft),
                 !isActive && (variant === 'cards' || variant === 'sidebar') && tone.hoverOutline,

@@ -208,11 +208,29 @@ test('tabs use the selected tone in every variant', () => {
         React.createElement(TabsTrigger, { value: 'first' }, 'First'),
         React.createElement(TabsTrigger, { value: 'second' }, 'Second'))));
     assert.match(markup, /aria-selected="true"/);
-    assert.match(markup, /bg-secondary/);
-    assert.match(markup, variant === 'pills' || variant === 'segmented' ? /text-secondary-foreground/ : /text-secondary-text/);
+    assert.match(markup, variant === 'segmented' ? /bg-background/ : /bg-secondary/);
+    assert.match(markup, variant === 'pills' ? /text-secondary-foreground/ : /text-secondary-text/);
   }
   assert.match(toneClasses.secondary.soft, /text-secondary-text/);
   assert.doesNotMatch(toneClasses.secondary.soft, /text-secondary-foreground/);
+});
+
+test('tabs retain distinct visual treatments and a vertical desktop sidebar with equal sizing', () => {
+  const render = (variant) => renderToStaticMarkup(React.createElement(Tabs, {
+    defaultValue: 'first', variant, mobileBehavior: 'equal',
+  }, React.createElement(TabsList, null,
+    React.createElement(TabsTrigger, { value: 'first' }, 'First'))));
+  const pills = render('pills');
+  const segmented = render('segmented');
+  assert.match(pills, /rounded-full/);
+  assert.doesNotMatch(pills, /bg-muted\/50/);
+  assert.match(segmented, /bg-muted\/50/);
+  assert.match(segmented, /bg-background/);
+  assert.doesNotMatch(segmented, /text-primary-foreground/);
+  const sidebar = render('sidebar');
+  assert.match(sidebar, /lg:flex /);
+  assert.match(sidebar, /lg:flex-col/);
+  assert.match(sidebar, /rounded-xl border bg-primary\/10 border-primary\/35/);
 });
 
 test('default solid and soft theme colors meet text contrast in light and dark themes', () => {
