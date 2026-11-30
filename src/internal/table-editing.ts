@@ -1,5 +1,7 @@
 import type { CellEditor, CellSaveEvent, Column, RowSaveEvent, TableData, TableEditingState, TableFieldErrors, TableRowKey, TableSaveResult } from '../components/data-types.js';
 import { parseTableDate, parseTableMoney } from '../functions/table-values.js';
+import { linkValue, parseTableLink } from './table-link-value.js';
+import type { CellEditorValue, TableLinkValue } from '../components/data-types.js';
 
 export interface EditingOptions {
   columns: Column[]; rowKey: string; saveMode: 'cell' | 'row';
@@ -12,14 +14,16 @@ interface RowState {
   errors: TableFieldErrors; error?: string; pending: Map<string, Promise<TableSaveResult>>; index: number;
 }
 const message = (reason: unknown) => reason instanceof Error ? reason.message : 'N\u00e3o foi poss\u00edvel salvar';
-export function editorValue(value: unknown, editor: CellEditor): string | number | undefined {
+export function editorValue(value: unknown, editor: CellEditor): CellEditorValue | TableLinkValue {
+  if (editor.type === 'link') return linkValue(value);
   if (editor.type === 'select') return value == null ? undefined : value as string | number;
   if (editor.type === 'money') return value == null ? '' : String(value).replace('.', ',');
   return String(value ?? '');
 }
 function convert(value: unknown, editor: CellEditor | false | undefined, row: TableData): unknown {
   if (!editor) return value;
-  if (editor.parse) return editor.parse(value as string | number | undefined, row);
+  if (editor.type === 'link') return editor.parse ? editor.parse(value as TableLinkValue | string | undefined, row) : parseTableLink(value);
+  if (editor.parse) return editor.parse(value as CellEditorValue, row);
   if (editor.type === 'money') return parseTableMoney(value);
   if (editor.type === 'date') return parseTableDate(value);
   return value;
@@ -105,7 +109,9 @@ export class TableEditingStore {
       const editor = column && this.editor(id, column, draft);
       let previous = row.confirmed[key];
       try { if (editor) previous = convert(editorValue(previous, editor), editor, row.confirmed); } catch { /* Invalid old data must remain editable. */ }
-      if (!Object.is(draft[key], previous)) changes[key] = draft[key];
+      const sameLink = editor && editor.type === 'link' && !editor.parse &&
+        linkValue(draft[key]).url === linkValue(previous).url && linkValue(draft[key]).text === linkValue(previous).text;
+      if (!sameLink && !Object.is(draft[key], previous)) changes[key] = draft[key];
     }
     return changes;
   }

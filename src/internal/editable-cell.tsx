@@ -8,6 +8,8 @@ import { cn } from '../utils.js';
 import { formatTableDate, formatTableMoney } from '../functions/table-values.js';
 import { cellIdentity } from './table-navigation.js';
 import { useTableRuntime } from './table-runtime.js';
+import { TableLink } from './table-link.js';
+import { linkValue, safeLinkUrl } from './table-link-value.js';
 
 export function EditableCell({ rowId, column, rowIndex, columnIndex, className }: {
   rowId: TableRowKey; column: Column; rowIndex: number; columnIndex: number; className?: string;
@@ -32,7 +34,7 @@ export function EditableCell({ rowId, column, rowIndex, columnIndex, className }
   const nativeId = React.useId();
   React.useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   React.useEffect(() => {
-    if (editing && spreadsheet) {
+    if (editing && (spreadsheet || editor && editor.type === 'link')) {
       const input = td.current?.querySelector<HTMLElement>('input:not([type="hidden"]),[role="combobox"]');
       input?.focus();
       if (input && startKey.current) {
@@ -47,7 +49,7 @@ export function EditableCell({ rowId, column, rowIndex, columnIndex, className }
     session.current = store.capture(rowId);
     if (replacement !== undefined) {
       if (editor.type === 'select') startKey.current = replacement;
-      else store.setDraftValue(rowId, column.key, replacement);
+      else store.setDraftValue(rowId, column.key, editor.type === 'link' ? { url: replacement } : replacement);
     }
     setEditing(true);
   };
@@ -56,6 +58,9 @@ export function EditableCell({ rowId, column, rowIndex, columnIndex, className }
     if (store.options.saveMode === 'cell') void store.saveCell(rowId, column.key);
   };
   const onKeyDown = (event: React.KeyboardEvent<HTMLTableCellElement>) => {
+    if (!spreadsheet && editor && editor.type === 'link' && editing && event.key === 'Escape') {
+      event.preventDefault(); event.stopPropagation(); store.restore(rowId, column.key, session.current); setEditing(false); td.current?.focus(); return;
+    }
     if (!spreadsheet || event.nativeEvent.isComposing) return;
     // The open list owns its arrows, Enter, Escape and Tab.
     const openSelect = td.current?.querySelector('[role="combobox"][aria-expanded="true"]');
@@ -64,6 +69,10 @@ export function EditableCell({ rowId, column, rowIndex, columnIndex, className }
       event.preventDefault(); event.stopPropagation(); store.restore(rowId, column.key, session.current); setEditing(false); td.current?.focus(); return;
     }
     if (event.key === 'Tab' || event.key === 'Enter') {
+      if (event.key === 'Tab' && editing && editor && editor.type === 'link') {
+        const inputs = td.current?.querySelectorAll('input');
+        if (inputs && event.target === inputs[event.shiftKey ? 1 : 0]) return;
+      }
       if (event.target instanceof HTMLElement && event.target.closest('[data-table-status]')) return;
       event.preventDefault(); if (editing) finish();
       td.current?.focus();
@@ -77,14 +86,20 @@ export function EditableCell({ rowId, column, rowIndex, columnIndex, className }
     if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); begin(event.key); }
   };
   const value = draftRow[column.key];
-  let display: React.ReactNode = value == null ? '' : String(value);
+  const link = linkValue(value);
+  let display: React.ReactNode = value == null ? '' : typeof value === 'object' && 'url' in value ? link.text || link.url : String(value);
   try {
     if (column.render) display = column.render(value, draftRow, rowIndex);
     else if (editor && editor.type === 'money') display = formatTableMoney(value, editor.currency);
     else if (editor && editor.type === 'date') display = formatTableDate(value);
     else if (editor && editor.type === 'select') display = editor.options.find(option => option.value === value)?.label ?? (editor.creatable && value != null ? String(value) : editor.placeholder ?? '');
+    else if (column.linkPreview !== false && safeLinkUrl(link.url)) display = <TableLink value={link}
+      options={typeof column.linkPreview === 'object' ? column.linkPreview : undefined} onEdit={editable && !pending ? () => begin() : undefined} />;
+    else if (editor && editor.type === 'link') display = link.text || link.url;
   } catch { /* Incomplete data remains visible for correction. */ }
-  const showEditor = canEdit && editor && (!spreadsheet || editing);
+  const showEditor = canEdit && editor && (editor.type === 'link'
+    ? editing || !safeLinkUrl(link.url) || (!spreadsheet && (column.linkPreview === false || Boolean(column.render)))
+    : !spreadsheet || editing);
   const field = {
     'aria-label': column.label + ', linha ' + rowId,
     'aria-describedby': error ? messageId : undefined,
@@ -121,7 +136,7 @@ export function EditableCell({ rowId, column, rowIndex, columnIndex, className }
       });
     }}
     onCopy={event => {
-      if (spreadsheet && !editing) { event.clipboardData.setData('text/plain', value == null ? '' : String(value)); event.preventDefault(); }
+      if (spreadsheet && !editing) { event.clipboardData.setData('text/plain', safeLinkUrl(link.url) ? link.url : value == null ? '' : String(value)); event.preventDefault(); }
     }} onPaste={event => {
       if (spreadsheet && !editing) {
         const text = event.clipboardData.getData('text/plain');
@@ -131,8 +146,16 @@ export function EditableCell({ rowId, column, rowIndex, columnIndex, className }
     {stacked && <span className="ui-table-mobile-label" aria-hidden="true">{column.label}</span>}
     <div className={cn('relative min-w-0', !spreadsheet && 'rounded-sm focus-within:bg-muted/40')}
       data-table-editor={showEditor ? '' : undefined}
+      onFocus={() => { if (showEditor && editor && editor.type === 'link' && !editing) begin(); }}
       onClick={event => { if (showEditor) event.stopPropagation(); }} onTouchStart={event => { if (showEditor || spreadsheet) event.stopPropagation(); }}>
-      {showEditor && editor ? editor.type === 'select'
+      {showEditor && editor ? editor.type === 'link'
+        ? <div className="flex flex-col gap-2">
+            <Input {...editor.inputProps} {...field} aria-label={column.label + ', URL, linha ' + rowId} type="url" placeholder="https://…" value={linkValue(raw).url}
+              onChange={(event: React.ChangeEvent<HTMLInputElement>) => store.setDraftValue(rowId, column.key, { ...linkValue(raw), url: event.target.value })} />
+            <Input {...editor.inputProps} {...field} aria-label={column.label + ', texto, linha ' + rowId} type="text" placeholder="Texto do link" value={linkValue(raw).text ?? ''}
+              onChange={(event: React.ChangeEvent<HTMLInputElement>) => store.setDraftValue(rowId, column.key, { ...linkValue(raw), text: event.target.value })} />
+          </div>
+        : editor.type === 'select'
         ? <Select {...field} value={(raw ?? null) as string | number | null} options={editor.options} searchable={editor.searchable}
             clearable={editor.clearable} display={editor.display} creatable={editor.creatable}
             onValueChange={next => { if (!Array.isArray(next)) store.setDraftValue(rowId, column.key, next); }} />

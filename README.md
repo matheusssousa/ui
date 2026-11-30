@@ -524,6 +524,31 @@ Referências: [fetch do Next](https://nextjs.org/docs/app/api-reference/function
 
 ## Tabelas remotas e busca unificada
 
+### Links com prévia na Table
+
+Células com URLs HTTP(S) mostram uma prévia ao passar o mouse, focar pelo teclado ou tocar no texto. O cartão permite abrir o destino em outra aba. `column.render` tem precedência e `linkPreview: false` desativa a prévia naquela coluna.
+
+Use `editor: { type: 'link' }` para editar URL e texto separadamente. O valor inicial aceita uma URL simples ou `{ url, text }`; ao editar, `onCellSave` recebe `{ url, text }` (ou `undefined` ao limpar ambos). Persistir esse objeto mantém o destino quando o texto muda. O salvamento por linha também funciona.
+
+```tsx
+const columns: Column[] = [{
+  key: 'produto',
+  label: 'Produto',
+  editor: { type: 'link' },
+  linkPreview: {
+    resolvePreview: async (url, signal) => {
+      const response = await fetch(`/api/link-preview?url=${encodeURIComponent(url)}`, { signal });
+      if (!response.ok) throw new Error('Prévia indisponível');
+      return response.json(); // { title, description, image, icon, siteName }
+    },
+  },
+}];
+```
+
+`/api/link-preview` é um endpoint da aplicação consumidora, não fornecido pela biblioteca. Ele pode extrair título/imagem de Open Graph e o ícone da página, ou consultar uma API de produtos. Valide destinos e redirecionamentos no servidor, bloqueie redes privadas e defina limites de tempo/tamanho para evitar SSRF. Sem `resolvePreview`, o cartão mostra domínio e link; imagens e ícones dependem dos metadados fornecidos. A biblioteca não consulta serviços de terceiros automaticamente. O carregador recebe um `AbortSignal` e só é chamado enquanto a prévia está aberta; implemente cache no carregador/backend se necessário.
+
+Na planilha, `F2` abre a edição, `Tab` alterna entre URL e texto, `Enter` confirma e `Escape` cancela. No link, `ArrowDown` ou `Tab` leva ao cartão e `Escape` o fecha. Erros de prévia mantêm o destino acessível; URLs inválidas impedem o salvamento.
+
 ### Table editável e variantes
 
 A `Table` agora usa um visual minimalista por padrão. Essa mudança visual é intencional: `default`, `ghost` e `striped` não têm bordas ou rings; `outline` adiciona contorno e divisórias horizontais, e `grid` adiciona divisórias entre células. `size="sm" | "default" | "lg"` ajusta espaçamento, campos e badges. `layout="auto" | "fixed"` controla a distribuição das colunas; o antigo `variant="fixed"` continua aceito como layout fixo com aparência padrão.
@@ -1793,8 +1818,23 @@ import type * as React from 'react';
 import type { UIColor } from './theme.js';
 import type { SelectOption } from './select.js';
 import type { TextInputProps } from './input.js';
+export interface TableLinkValue {
+    url: string;
+    text?: string;
+}
+export interface TableLinkPreview {
+    title?: string;
+    description?: string;
+    image?: string;
+    icon?: string;
+    siteName?: string;
+}
+export interface TableLinkOptions {
+    /** Metadados fornecidos pela aplicação; consulte URLs externas no backend. */
+    resolvePreview?: (url: string, signal: AbortSignal) => Promise<TableLinkPreview | null>;
+}
 export type CellEditorValue = string | number | undefined;
-export interface CellEditorBase<T = TableData> {
+export interface CellEditorBase<T = TableData, TValue = CellEditorValue> {
     /** Personaliza o Input preservando o valor e o salvamento da tabela. */
     inputProps?: Omit<TextInputProps, 'value' | 'defaultValue' | 'onChange' | 'onValueChange' | 'type' | 'disabled'>;
     placeholder?: string;
@@ -1803,7 +1843,7 @@ export interface CellEditorBase<T = TableData> {
     /** Retorne campos dependentes a atualizar junto com este valor. */
     onChange?: (value: unknown, draftRow: T) => Record<string, unknown> | void;
     /** Converte o rascunho antes de comparar, validar e salvar. */
-    parse?: (value: CellEditorValue, row: T) => unknown;
+    parse?: (value: TValue, row: T) => unknown;
     /** Retorne uma mensagem para impedir o salvamento. */
     validate?: (value: unknown, row: T) => string | undefined;
 }
@@ -1821,8 +1861,11 @@ export type CellEditor<T = TableData> = CellEditorBase<T> & ({
     type: 'select';
     options: SelectOption[];
     searchable?: boolean;
+    creatable?: boolean;
     clearable?: boolean;
     display?: 'text' | 'badge';
+}) | (CellEditorBase<T, TableLinkValue | string | undefined> & {
+    type: 'link';
 });
 export interface CellSaveEvent<T = TableData> {
     row: T;
@@ -1883,6 +1926,8 @@ export interface Column<T = any> {
     label: string;
     sortable?: boolean;
     render?: (value: any, row: T, index: number) => React.ReactNode;
+    /** URLs HTTP(S) têm prévia automática; false desativa. render tem precedência. */
+    linkPreview?: boolean | TableLinkOptions;
     /** Editor fixo ou definido individualmente por linha. */
     editor?: CellEditor<T> | ((row: T, index: number) => CellEditor<T> | false);
     /** Largura CSS, pixels ou proporcoes como 2-col e 3-col (Table). */
@@ -2863,6 +2908,8 @@ export interface SelectProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 
     isLoading?: boolean;
     /** Habilita busca entre opções. */
     searchable?: boolean;
+    /** Permite criar um valor textual pela busca, confirmado como uma opção. */
+    creatable?: boolean;
     /** Permite limpar a seleção. */
     clearable?: boolean;
     /** Permite selecionar vários valores. */

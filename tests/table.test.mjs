@@ -33,6 +33,99 @@ const key = (element, value) => act(async () => element.dispatchEvent(new Keyboa
 const column = { key: 'name', label: 'Name', editor: { type: 'input' } };
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 
+test('link preview loads on demand and link text saves independently of URL', async () => {
+  const calls = [], previews = [];
+  const url = 'https://www.mercadolivre.com.br/produto';
+  const ui = await mount({ data: [{ id: 1, product: url }], columns: [{ key: 'product', label: 'Produto', editor: { type: 'link' },
+    linkPreview: { resolvePreview: async (href, signal) => { previews.push({ href, signal }); return { title: 'Produto de teste', image: 'https://example.test/product.jpg', icon: 'https://example.test/icon.png', siteName: 'Mercado Livre' }; } } }],
+    onCellSave: async event => { calls.push(event); } });
+  try {
+    assert.equal(previews.length, 0);
+    await focus(ui.container.querySelector('button'));
+    const panel = document.querySelector('[aria-label="Prévia do link"]');
+    assert.ok(panel); assert.equal(ui.container.contains(panel), false);
+    assert.equal(previews[0].href, url); assert.equal(panel.querySelectorAll('img').length, 2);
+    assert.match(panel.textContent, /Produto de teste/);
+    await click([...panel.querySelectorAll('button')].find(button => button.textContent === 'Editar link'));
+    const [urlInput, textInput] = ui.container.querySelectorAll('input');
+    await focus(textInput); await change(textInput, 'Meu produto'); assert.equal(calls.length, 0);
+    assert.equal(urlInput.value, url);
+    await focus(ui.outside);
+    assert.equal(calls.length, 1); assert.deepEqual(calls[0].value, { url, text: 'Meu produto' });
+    assert.equal(ui.container.querySelector('button').textContent, 'Meu produto');
+    await focus(ui.container.querySelector('button'));
+    await click([...document.querySelectorAll('[role="dialog"] button')].find(button => button.textContent === 'Editar link'));
+    await focus(ui.outside); assert.equal(calls.length, 1);
+  } finally { await ui.dispose(); }
+});
+
+test('spreadsheet links preserve URL on text edit, support internal Tab and Escape, reject unsafe URLs', async () => {
+  const calls = [], url = 'https://example.test/item';
+  const ui = await mount({ appearance: 'spreadsheet', data: [{ id: 1, product: { url, text: 'Original' } }],
+    columns: [{ key: 'product', label: 'Produto', editor: { type: 'link' } }], onCellSave: async event => calls.push(event) });
+  try {
+    const cell = ui.container.querySelector('[data-table-cell]');
+    await focus(cell); await key(cell, 'F2');
+    let [urlInput, textInput] = ui.container.querySelectorAll('input');
+    await key(urlInput, 'Tab'); assert.equal(ui.container.querySelectorAll('input').length, 2);
+    await focus(textInput); await change(textInput, 'Alterado'); await key(textInput, 'Escape');
+    assert.equal(ui.container.querySelector('button').textContent, 'Original'); assert.equal(calls.length, 0);
+    await key(cell, 'F2');
+    urlInput = ui.container.querySelector('input');
+    await change(urlInput, 'javascript:alert(1)'); await key(urlInput, 'Enter');
+    assert.equal(calls.length, 0); assert.match(ui.container.textContent, /URL HTTP ou HTTPS/);
+    assert.equal(ui.container.querySelector('a'), null);
+  } finally { await ui.dispose(); }
+});
+
+test('plain URLs preview automatically, custom renders and opt-out win, resolver errors keep link usable', async () => {
+  const ui = await mount({ data: [{ id: 1, auto: 'https://example.test/', off: 'https://example.test/', custom: 'https://example.test/', unsafe: 'javascript:alert(1)' }],
+    columns: [{ key: 'auto', label: 'Auto', linkPreview: { resolvePreview: async () => { throw Error('Offline'); } } },
+      { key: 'off', label: 'Off', linkPreview: false }, { key: 'custom', label: 'Custom', render: () => 'Custom render' }, { key: 'unsafe', label: 'Unsafe' }] });
+  try {
+    assert.equal(ui.container.querySelectorAll('[aria-haspopup="dialog"]').length, 1);
+    await focus(ui.container.querySelector('button'));
+    const panel = document.querySelector('[role="dialog"]');
+    assert.match(panel.textContent, /Prévia indisponível/); assert.equal(panel.querySelector('a').href, 'https://example.test/');
+    await key(ui.container.querySelector('button'), 'ArrowDown'); assert.equal(document.activeElement, panel.querySelector('a'));
+    await key(panel.querySelector('a'), 'Escape'); assert.equal(document.querySelector('[role="dialog"]'), null);
+  } finally { await ui.dispose(); }
+});
+
+test('empty link remains editable while typing and previews abort on close', async () => {
+  const calls = [], requests = [];
+  const ui = await mount({ data: [{ id: 1, product: '' }], columns: [{ key: 'product', label: 'Produto', editor: { type: 'link' },
+    linkPreview: { resolvePreview: (url, signal) => { const request = deferred(); requests.push({ ...request, signal }); return request.promise; } } }], onCellSave: async event => calls.push(event) });
+  try {
+    const input = ui.container.querySelector('input'); await focus(input);
+    await change(input, 'https://example.test'); assert.equal(ui.container.querySelectorAll('input').length, 2);
+    await focus(ui.outside); assert.equal(calls.length, 1);
+    const trigger = ui.container.querySelector('button'); await focus(trigger);
+    assert.match(document.querySelector('[role="dialog"]').textContent, /Carregando/);
+    await key(trigger, 'Escape'); assert.equal(requests[0].signal.aborted, true);
+    await act(async () => requests[0].resolve({ title: 'Stale' }));
+    assert.equal(document.querySelector('[role="dialog"]'), null);
+  } finally { await ui.dispose(); }
+});
+
+test('link hover can enter the preview and row saving waits for both fields', async () => {
+  const calls = [], url = 'https://example.test/item';
+  const ui = await mount({ saveMode: 'row', data: [{ id: 1, product: { url, text: 'Produto' } }],
+    columns: [{ key: 'product', label: 'Produto', editor: { type: 'link' } }], onRowSave: async event => calls.push(event) });
+  try {
+    const trigger = ui.container.querySelector('button');
+    await act(async () => trigger.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
+    const panel = document.querySelector('[role="dialog"]'); assert.ok(panel);
+    await focus(panel.querySelector('a')); assert.equal(calls.length, 0);
+    await click([...panel.querySelectorAll('button')].find(button => button.textContent === 'Editar link'));
+    const [urlInput, textInput] = ui.container.querySelectorAll('input');
+    await change(urlInput, 'https://example.test/updated'); await focus(textInput);
+    assert.equal(calls.length, 0); await change(textInput, 'Novo produto'); await focus(ui.outside);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(calls[0].changes.product, { url: 'https://example.test/updated', text: 'Novo produto' });
+  } finally { await ui.dispose(); }
+});
+
 test('input autosave is change-only, keyed by id 0, locks one cell and confirms without parent refresh', async () => {
   const calls = [], request = deferred();
   const ui = await mount({ data: [{ id: 0, name: 'Before' }, { id: 1, name: 'Other' }], columns: [column], onCellSave: event => { calls.push(event); return request.promise; } });

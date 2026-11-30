@@ -3,8 +3,20 @@ import type { UIColor } from './theme.js';
 import type { SelectOption } from './select.js';
 import type { TextInputProps } from './input.js';
 
+export interface TableLinkValue { url: string; text?: string }
+export interface TableLinkPreview {
+  title?: string;
+  description?: string;
+  image?: string;
+  icon?: string;
+  siteName?: string;
+}
+export interface TableLinkOptions {
+  /** Metadados fornecidos pela aplicação; consulte URLs externas no backend. */
+  resolvePreview?: (url: string, signal: AbortSignal) => Promise<TableLinkPreview | null>;
+}
 export type CellEditorValue = string | number | undefined;
-export interface CellEditorBase<T = TableData> {
+export interface CellEditorBase<T = TableData, TValue = CellEditorValue> {
   /** Personaliza o Input preservando o valor e o salvamento da tabela. */
   inputProps?: Omit<TextInputProps, 'value' | 'defaultValue' | 'onChange' | 'onValueChange' | 'type' | 'disabled'>;
   placeholder?: string;
@@ -13,7 +25,7 @@ export interface CellEditorBase<T = TableData> {
   /** Retorne campos dependentes a atualizar junto com este valor. */
   onChange?: (value: unknown, draftRow: T) => Record<string, unknown> | void;
   /** Converte o rascunho antes de comparar, validar e salvar. */
-  parse?: (value: CellEditorValue, row: T) => unknown;
+  parse?: (value: TValue, row: T) => unknown;
   /** Retorne uma mensagem para impedir o salvamento. */
   validate?: (value: unknown, row: T) => string | undefined;
 }
@@ -22,7 +34,7 @@ export type CellEditor<T = TableData> = CellEditorBase<T> & (
   | { type: 'date'; min?: string; max?: string }
   | { type: 'money'; currency?: string }
   | { type: 'select'; options: SelectOption[]; searchable?: boolean; creatable?: boolean; clearable?: boolean; display?: 'text' | 'badge' }
-);
+) | (CellEditorBase<T, TableLinkValue | string | undefined> & { type: 'link' });
 export interface CellSaveEvent<T = TableData> {
   row: T;
   rowKey: string | number;
@@ -74,6 +86,8 @@ export interface TableData { [key: string]: any }
 export interface Column<T = any> {
   key: string; label: string; sortable?: boolean;
   render?: (value: any, row: T, index: number) => React.ReactNode;
+  /** URLs HTTP(S) têm prévia automática; false desativa. render tem precedência. */
+  linkPreview?: boolean | TableLinkOptions;
   /** Editor fixo ou definido individualmente por linha. */
   editor?: CellEditor<T> | ((row: T, index: number) => CellEditor<T> | false);
   /** Largura CSS, pixels ou proporcoes como 2-col e 3-col (Table). */
