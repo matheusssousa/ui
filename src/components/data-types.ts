@@ -12,7 +12,7 @@ export interface TableLinkPreview {
   siteName?: string;
 }
 export interface TableLinkOptions {
-  /** Metadados fornecidos pela aplicação; consulte URLs externas no backend. */
+  /** Sobrescreve a busca automática de metadados feita pela tabela. */
   resolvePreview?: (url: string, signal: AbortSignal) => Promise<TableLinkPreview | null>;
 }
 export type CellEditorValue = string | number | undefined;

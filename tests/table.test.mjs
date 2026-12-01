@@ -59,6 +59,36 @@ test('link preview loads on demand and link text saves independently of URL', as
   } finally { await ui.dispose(); }
 });
 
+test('link preview fetches public metadata automatically without backend data', async () => {
+  const previousFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (request, options) => {
+    requests.push({ request: String(request), options });
+    return {
+      ok: true,
+      json: async () => ({ status: 'success', data: {
+        title: 'Automatic title', description: 'Automatic description', publisher: 'Example',
+        image: { url: 'https://cdn.example.test/image.jpg' }, logo: { url: 'https://cdn.example.test/icon.png' },
+      } }),
+    };
+  };
+  const ui = await mount({ data: [{ id: 1, product: 'https://automatic.example.test/item' }], columns: [{ key: 'product', label: 'Produto' }] });
+  try {
+    await focus(ui.container.querySelector('button'));
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    const panel = document.querySelector('[aria-label="Prévia do link"]');
+    assert.equal(requests.length, 1);
+    assert.match(requests[0].request, /^https:\/\/api\.microlink\.io\//);
+    assert.match(requests[0].request, /automatic\.example\.test/);
+    assert.match(panel.textContent, /Automatic title/);
+    assert.match(panel.textContent, /Automatic description/);
+    assert.equal(panel.querySelectorAll('img').length, 2);
+  } finally {
+    globalThis.fetch = previousFetch;
+    await ui.dispose();
+  }
+});
+
 test('spreadsheet links preserve URL on text edit, support internal Tab and Escape, reject unsafe URLs', async () => {
   const calls = [], url = 'https://example.test/item';
   const ui = await mount({ appearance: 'spreadsheet', data: [{ id: 1, product: { url, text: 'Original' } }],

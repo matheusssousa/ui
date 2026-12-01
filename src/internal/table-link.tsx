@@ -1,8 +1,10 @@
 'use client';
 import * as React from 'react';
 import { createPortal } from 'react-dom';
+import { ArrowSquareOutIcon, CopySimpleIcon, PencilSimpleIcon } from '@phosphor-icons/react/dist/ssr';
 import type { TableLinkOptions, TableLinkPreview, TableLinkValue } from '../components/data-types.js';
 import { safeLinkUrl } from './table-link-value.js';
+import { resolveTableLinkPreview } from './table-link-preview.js';
 
 /** Prévia sob demanda, fora da área de rolagem da tabela. */
 export function TableLink({ value, options, onEdit }: {
@@ -17,7 +19,7 @@ export function TableLink({ value, options, onEdit }: {
   const [preview, setPreview] = React.useState<TableLinkPreview | null>(null);
   const [status, setStatus] = React.useState<'idle' | 'loading' | 'error'>('idle');
   const url = safeLinkUrl(value.url);
-  const resolve = options?.resolvePreview;
+  const resolve = options?.resolvePreview ?? resolveTableLinkPreview;
   const cancelClose = () => clearTimeout(timer.current);
   const closeLater = () => {
     cancelClose();
@@ -28,7 +30,7 @@ export function TableLink({ value, options, onEdit }: {
   React.useEffect(() => () => clearTimeout(timer.current), []);
   React.useEffect(() => {
     setPreview(null);
-    if (!open || !url || !resolve) { setStatus('idle'); return; }
+    if (!open || !url) { setStatus('idle'); return; }
     const controller = new AbortController();
     setStatus('loading');
     Promise.resolve().then(() => resolve(url, controller.signal)).then(result => {
@@ -42,8 +44,7 @@ export function TableLink({ value, options, onEdit }: {
       const rect = trigger.current?.getBoundingClientRect();
       if (!rect) return;
       const height = panel.current?.getBoundingClientRect().height ?? 0;
-      setPosition({ left: Math.max(8, Math.min(rect.left, window.innerWidth - 328)),
-        top: Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - height - 8)) });
+      setPosition({ left: Math.max(8, Math.min(rect.left, window.innerWidth - 328)), top: Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - height - 8)) });
     };
     const outside = (event: PointerEvent) => {
       if (!trigger.current?.contains(event.target as Node) && !panel.current?.contains(event.target as Node)) setOpen(false);
@@ -63,7 +64,9 @@ export function TableLink({ value, options, onEdit }: {
     if (event.key === 'Escape') { event.preventDefault(); trigger.current?.focus(); setOpen(false); }
   };
   if (!url) return <>{value.text || value.url}</>;
-  const image = safeLinkUrl(preview?.image), icon = safeLinkUrl(preview?.icon);
+  const image = safeLinkUrl(preview?.image);
+  const icon = safeLinkUrl(preview?.icon);
+  const hostname = new URL(url).hostname.replace(/^www\./, '');
   return <span data-input-owner={id} onTouchStart={event => event.stopPropagation()}>
     <button ref={trigger} type="button" className="max-w-full truncate text-primary underline decoration-primary/40 underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
       aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined}
@@ -76,21 +79,27 @@ export function TableLink({ value, options, onEdit }: {
       }} onClick={event => { event.stopPropagation(); setOpen(true); }}>{value.text || value.url}</button>
     {open && createPortal(<div ref={panel} id={id} role="dialog" aria-label="Prévia do link" data-input-portal={id}
       style={{ position: 'fixed', ...position, width: 320, maxWidth: 'calc(100vw - 16px)', maxHeight: 'calc(100vh - 16px)', zIndex: 1000 }}
-      className="overflow-auto rounded-lg border border-border bg-card p-3 text-left text-sm text-foreground shadow-lg"
+      className="overflow-auto rounded-xl border border-border bg-card p-3 text-left text-sm text-foreground shadow-lg"
       onMouseEnter={cancelClose} onMouseLeave={closeLater} onBlur={closeLater} onKeyDown={escape}
       onClick={event => event.stopPropagation()} onTouchStart={event => event.stopPropagation()}>
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        {icon && <img key={icon} src={icon} alt="" width={20} height={20} referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} />}
-        <span className="truncate">{preview?.siteName || new URL(url).hostname}</span>
+      <div className="flex min-w-0 items-center gap-2">
+        {icon ? <img key={icon} src={icon} alt="" width={20} height={20} className="size-5 shrink-0 rounded-sm" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} />
+          : <span className="size-5 shrink-0 rounded-sm bg-muted" aria-hidden="true" />}
+        <a href={url} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 truncate font-medium text-primary hover:underline">{preview?.title || value.text || hostname}</a>
+        <button type="button" className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Copiar link"
+          onClick={() => void navigator.clipboard?.writeText(url)}><CopySimpleIcon size={17} /><span className="sr-only">Copiar link</span></button>
+        {onEdit && <button type="button" className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Editar link"
+          onClick={() => { setOpen(false); onEdit(); }}><PencilSimpleIcon size={17} /><span className="sr-only">Editar link</span></button>}
+        <a href={url} target="_blank" rel="noopener noreferrer" className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Abrir link"><ArrowSquareOutIcon size={17} /><span className="sr-only">Abrir link</span></a>
       </div>
-      {image && <img key={image} src={image} alt={preview?.title || value.text || 'Prévia'} className="mt-3 h-36 w-full rounded object-contain" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} />}
-      <a href={url} target="_blank" rel="noopener noreferrer" className="mt-2 block break-words font-medium text-primary underline">{preview?.title || value.text || value.url}</a>
-      {preview?.description && <p className="mt-2 line-clamp-3 text-muted-foreground">{preview.description}</p>}
-      {status === 'loading' && <p role="status">Carregando prévia…</p>}
-      {status === 'error' && <p role="status">Prévia indisponível. Você ainda pode abrir o link.</p>}
-      <div className="mt-2 flex gap-3">
-        {onEdit && <button type="button" className="min-h-9 underline" onClick={() => { setOpen(false); onEdit(); }}>Editar link</button>}
-        <button type="button" className="min-h-9 underline" onClick={() => { trigger.current?.focus(); setOpen(false); }}>Fechar</button>
+      <p className="mt-0.5 truncate pl-7 text-xs text-muted-foreground">{hostname}</p>
+      {image && <img key={image} src={image} alt={preview?.title || value.text || 'Prévia'} className="mt-3 h-36 w-full rounded-lg border border-border object-contain" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} />}
+      {preview?.description && <p className="mt-3 line-clamp-2 text-xs leading-5 text-muted-foreground">{preview.description}</p>}
+      {status === 'loading' && <p role="status" className="mt-3 text-xs text-muted-foreground">Carregando prévia…</p>}
+      {status === 'error' && <p role="status" className="mt-3 text-xs text-muted-foreground">Prévia indisponível. Você ainda pode abrir o link.</p>}
+      <div className="mt-3 flex items-center gap-2 border-t border-border pt-2 text-xs text-muted-foreground">
+        <span className="line-clamp-1 flex-1">{preview?.siteName || hostname}</span>
+        <button type="button" className="rounded px-2 py-1 hover:bg-muted hover:text-foreground" onClick={() => { trigger.current?.focus(); setOpen(false); }}>Fechar</button>
       </div>
     </div>, document.body)}
   </span>;
