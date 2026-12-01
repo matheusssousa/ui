@@ -528,6 +528,8 @@ Referências: [fetch do Next](https://nextjs.org/docs/app/api-reference/function
 
 Células com URLs HTTP(S) mostram uma prévia ao passar o mouse, focar pelo teclado ou tocar no texto. A própria tabela busca sob demanda o título, a descrição, a imagem e o ícone públicos da página; não é necessário enviar esses dados pelo backend. O cartão permite copiar, editar e abrir o destino em outra aba. `column.render` tem precedência, `linkPreview: false` desativa a prévia naquela coluna e `linkPreview.resolvePreview` pode sobrescrever a busca automática.
 
+Sites que bloqueiam robôs podem não fornecer imagem ou descrição. Nesses casos, a tabela não exibe páginas de verificação, avisos de cookies ou imagens institucionais como se fossem dados do produto; ela mantém o link utilizável e usa informações seguras disponíveis no próprio URL.
+
 Use `editor: { type: 'link' }` para editar URL e texto separadamente. O valor inicial aceita uma URL simples ou `{ url, text }`; ao editar, `onCellSave` recebe `{ url, text }` (ou `undefined` ao limpar ambos). Persistir esse objeto mantém o destino quando o texto muda. O salvamento por linha também funciona.
 
 ```tsx

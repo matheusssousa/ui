@@ -89,6 +89,31 @@ test('link preview fetches public metadata automatically without backend data', 
   }
 });
 
+test('blocked Mercado Livre metadata falls back to the URL title instead of cookies and institutional image', async () => {
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ status: 'success', data: {
+    title: 'Mercado Libre',
+    description: 'Usamos cookies para melhorar sua experiência no Mercado Livre. Consulte mais informações na nossa Central de privacidade.',
+    publisher: 'mercadolivre.com.br',
+    url: 'https://www.mercadolivre.com.br/gz/account-verification?go=product',
+    image: { url: 'https://http2.mlstatic.com/frontend-assets/logo.png' },
+    logo: { url: 'https://example.test/mercado-livre.svg' },
+  } }) });
+  const url = 'https://www.mercadolivre.com.br/celular-samsung-galaxy-s25-fe-5g-128gb/p/MLB61692896';
+  const ui = await mount({ data: [{ id: 1, product: url }], columns: [{ key: 'product', label: 'Produto' }] });
+  try {
+    await focus(ui.container.querySelector('button'));
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    const panel = document.querySelector('[aria-label="Prévia do link"]');
+    assert.match(panel.textContent, /Celular samsung galaxy s25 fe 5g 128gb/);
+    assert.doesNotMatch(panel.textContent, /Usamos cookies/);
+    assert.equal(panel.querySelectorAll('img').length, 1);
+  } finally {
+    globalThis.fetch = previousFetch;
+    await ui.dispose();
+  }
+});
+
 test('spreadsheet links preserve URL on text edit, support internal Tab and Escape, reject unsafe URLs', async () => {
   const calls = [], url = 'https://example.test/item';
   const ui = await mount({ appearance: 'spreadsheet', data: [{ id: 1, product: { url, text: 'Original' } }],
